@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>たんさん</title>
+  <style>
+    body {
+      display: flex;
+      flex-direction: column;
+      gap: 40px;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      margin: 0;
+      background-color: #f0f2f5;
+      font-family: sans-serif;
+      touch-action: none;
+    }
+
+    /* 上部のドロップゾーン2つを横並びにするエリア */
+    .drop-zones-wrapper {
+      display: flex;
+      gap: 200px;
+    }
+
+    /* 縦並びコンテナ（画像 + ドロップゾーン） */
+    .drop-zone-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0px;
+    }
+    .drop-zone-container img {
+        width: 64px;
+        height: 64px;
+    }
+
+    /* 各ゾーンの上部に配置する画像 */
+    .zone-header-img {
+      width: 128px;
+      height: 128px;
+      object-fit: contain;
+      user-select: none;
+      pointer-events: none;
+      
+      /* 初期状態：彩度を少し落としておく（お好みで調整可能） */
+      filter: saturate(0.5);
+      transition: filter 0.3s ease; /* 滑らかに変化させる */
+    }
+
+    /* 彩度を上げるクラス */
+    .zone-header-img.active {
+      filter: saturate(2.5); /* 彩度を大きくアップ（数値を上げるとより鮮やかに） */
+    }
+
+    /* ドロップゾーン（nanka-kuraitoko.png） */
+    .drop-zone {
+      width: 128px;
+      height: 128px;
+      background-image: url('nanka-kuraitoko.png');
+      background-size: cover;
+      background-position: center;
+      border-radius: 8px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      box-sizing: border-box;
+      transition: border-color 0.2s, background-color 0.2s;
+    }
+
+    .drop-zone.drag-over {
+      /* 重なった時のスタイルの必要に応じて解除 */
+    }
+
+    /* --- 下部のアイテム初期位置コンテナ --- */
+    .inventory-zone {
+      width: 128px;
+      height: 128px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: none;
+      border: none;
+    }
+
+    /* ドラッグアイテム */
+    .draggable-item {
+      width: 128px;
+      height: 128px;
+      cursor: grab;
+      user-select: none;
+      touch-action: none;
+      z-index: 10;
+      background-color: transparent;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .draggable-item img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      pointer-events: none;
+    }
+
+    /* ドラッグ中のスタイル */
+    .draggable-item.dragging {
+      position: fixed;
+      opacity: 1;
+      pointer-events: none;
+      cursor: grabbing;
+      z-index: 9999;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 上部：2つのドロップゾーン -->
+  <div class="drop-zones-wrapper">
+    <!-- 左：上に hito.png -->
+    <div class="drop-zone-container">
+      <img src="hito.png" alt="人" class="zone-header-img" id="img-hito">
+      <div class="drop-zone" id="zone1"></div>
+    </div>
+
+    <!-- 右：上に futa.png -->
+    <div class="drop-zone-container">
+      <img src="futa.png" alt="蓋" class="zone-header-img" id="img-futa">
+      <div class="drop-zone" id="zone2"></div>
+    </div>
+  </div>
+
+  <!-- 下部：背景・枠線なしのアイテム初期位置コンテナ -->
+  <div class="inventory-zone" id="start-zone">
+    <div class="draggable-item" id="item1">
+      <img src="tansan.png" alt="炭酸">
+    </div>
+  </div>
+
+  <script>
+    const item = document.getElementById('item1');
+    const zones = document.querySelectorAll('.drop-zone, .inventory-zone');
+    
+    // 彩度を変更する要素を取得
+    const imgHito = document.getElementById('img-hito');
+    const imgFuta = document.getElementById('img-futa');
+
+    let activeZone = null;
+    let offsetX = 0;
+    let offsetY = 0;
+
+    // 彩度判定用の関数
+    function updateSaturation(targetZoneId) {
+      // 一旦すべての活性化クラスを解除
+      imgHito.classList.remove('active');
+      imgFuta.classList.remove('active');
+
+      // どのゾーンに入ったかに応じて彩度を上げる
+      if (targetZoneId === 'zone1') {
+        imgHito.classList.add('active');
+      } else if (targetZoneId === 'zone2') {
+        imgFuta.classList.add('active');
+      }
+    }
+
+    item.addEventListener('touchstart', onStart, { passive: false });
+    item.addEventListener('mousedown', onStart);
+
+    function onStart(e) {
+      e.preventDefault();
+      const pageX = e.touches ? e.touches[0].clientX : e.clientX;
+      const pageY = e.touches ? e.touches[0].clientY : e.clientY;
+
+      const rect = item.getBoundingClientRect();
+      offsetX = pageX - rect.left;
+      offsetY = pageY - rect.top;
+
+      item.classList.add('dragging');
+      moveAt(pageX, pageY);
+
+      window.addEventListener('touchmove', onMove, { passive: false });
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('touchend', onEnd);
+      window.addEventListener('mouseup', onEnd);
+    }
+
+    function moveAt(pageX, pageY) {
+      item.style.left = (pageX - offsetX) + 'px';
+      item.style.top = (pageY - offsetY) + 'px';
+    }
+
+    function onMove(e) {
+      e.preventDefault();
+      const pageX = e.touches ? e.touches[0].clientX : e.clientX;
+      const pageY = e.touches ? e.touches[0].clientY : e.clientY;
+
+      moveAt(pageX, pageY);
+
+      const elemBelow = document.elementFromPoint(pageX, pageY);
+      const zoneBelow = elemBelow ? elemBelow.closest('.drop-zone, .inventory-zone') : null;
+
+      zones.forEach(zone => zone.classList.remove('drag-over'));
+      if (zoneBelow) {
+        zoneBelow.classList.add('drag-over');
+        activeZone = zoneBelow;
+      } else {
+        activeZone = null;
+      }
+    }
+
+    function onEnd() {
+      item.classList.remove('dragging');
+      item.style.left = '';
+      item.style.top = '';
+
+      zones.forEach(zone => zone.classList.remove('drag-over'));
+
+      if (activeZone) {
+        activeZone.appendChild(item);
+        // ドロップされたゾーンのIDを渡して彩度を更新
+        updateSaturation(activeZone.id);
+      }
+
+      activeZone = null;
+
+      window.removeEventListener('touchmove', onMove);
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('touchend', onEnd);
+      window.removeEventListener('mouseup', onEnd);
+    }
+  </script>
+
+</body>
+</html>
